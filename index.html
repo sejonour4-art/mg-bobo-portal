@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MG Bobo — بوابة المشتركين</title>
+<style>
+  :root { --card:#1b2a4f; --orange:#ff7a1a; --blue:#2f6fed; --green:#2ecc71; --red:#e74c3c; --muted:#a9b4c9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: linear-gradient(#0a1730,#182a55); color:#fff; min-height:100vh; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 28px 16px 40px; }
+  .logo { font-size: 34px; font-weight: 800; }
+  .sub { color: var(--muted); margin-top: 4px; }
+  .card { background: var(--card); border-radius: 20px; padding: 16px; margin-top: 18px; }
+  button { width:100%; border:0; border-radius: 16px; padding: 14px; font-size: 16px; font-weight: 700; color:#fff; cursor:pointer; margin-top: 10px; font-family: inherit; }
+  .g { background:#fff; color:#222; }
+  .ghost { background:#3b4b75; }
+  .row { display:flex; justify-content:space-between; align-items:center; padding: 8px 0; border-bottom: 1px solid #26365f; }
+  .row:last-child { border-bottom: 0; }
+  .pill { border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; }
+  .on { background: rgba(46,204,113,.18); color: var(--green); }
+  .off { background: rgba(231,76,60,.18); color: #ff8b7c; }
+  .muted { color: var(--muted); font-size: 13px; }
+  a { color: #9fc0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">🚀 MG Bobo</div>
+  <div class="sub">بوابة المشتركين — سجّل بجوجل واعرف حالة اشتراكك</div>
+
+  <div id="signedOut" class="card">
+    <div style="margin-bottom:8px">الدخول عن طريق حساب جوجل</div>
+    <button class="g" id="loginBtn">الدخول بحساب Google</button>
+  </div>
+
+  <div id="signedIn" class="card" style="display:none">
+    <div class="row"><span>الحساب</span><span id="userEmail" class="muted"></span></div>
+    <div class="row"><span>الاشتراك</span><span id="statusPill" class="pill off">—</span></div>
+    <div class="row"><span>الألعاب النارية</span><span id="fFire" class="pill off">—</span></div>
+    <div class="row"><span>فتح الصندوق</span><span id="fBox" class="pill off">—</span></div>
+    <div class="row"><span>نادي المعجبين</span><span id="fClub" class="pill off">—</span></div>
+    <div class="muted" style="margin-top:12px" id="hint"></div>
+    <button class="ghost" id="logoutBtn">تسجيل الخروج</button>
+  </div>
+
+  <div class="muted" style="margin-top:18px">
+    <a href="admin.html">لوحة المالك</a>
+  </div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+const app = initializeApp(window.MG_FIREBASE);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+document.getElementById('loginBtn').onclick = async () => {
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (e) {
+    alert('فشل الدخول: ' + e.message);
+  }
+};
+document.getElementById('logoutBtn').onclick = () => signOut(auth);
+
+function setPill(el, on) {
+  el.textContent = on ? 'مفعّل' : 'مقفول';
+  el.className = 'pill ' + (on ? 'on' : 'off');
+}
+
+onAuthStateChanged(auth, async (user) => {
+  const out = document.getElementById('signedOut');
+  const inn = document.getElementById('signedIn');
+  if (!user) {
+    out.style.display = 'block';
+    inn.style.display = 'none';
+    return;
+  }
+  out.style.display = 'none';
+  inn.style.display = 'block';
+  document.getElementById('userEmail').textContent = user.email;
+
+  const ref = doc(db, 'users', user.uid);
+  let snap = await getDoc(ref);
+  if (!snap.exists()) {
+    await setDoc(ref, {
+      email: user.email,
+      name: user.displayName || '',
+      photo: user.photoURL || '',
+      active: false,
+      features: { fireworks: false, box: false, club: false },
+      createdAt: serverTimestamp(),
+      lastLogin: serverTimestamp()
+    });
+    snap = await getDoc(ref);
+  } else {
+    await setDoc(ref, { lastLogin: serverTimestamp(), email: user.email, name: user.displayName || '' }, { merge: true });
+  }
+  const d = snap.data();
+  setPill(document.getElementById('statusPill'), !!d.active);
+  const f = d.features || {};
+  setPill(document.getElementById('fFire'), !!f.fireworks);
+  setPill(document.getElementById('fBox'), !!f.box);
+  setPill(document.getElementById('fClub'), !!f.club);
+  document.getElementById('hint').textContent = d.active
+    ? 'اشتراكك شغال. الميزات اللي مفعّلة بس هي اللي هتشتغل في التطبيق.'
+    : 'حسابك اتسجل، ومستني تفعيل المالك.';
+});
+</script>
+</body>
+</html>
