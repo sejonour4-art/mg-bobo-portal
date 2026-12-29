@@ -105,14 +105,23 @@ onAuthStateChanged(auth, async (user) => {
     await setDoc(ref, { lastLogin: serverTimestamp(), email: user.email, name: user.displayName || '' }, { merge: true });
   }
   const d = snap.data();
-  setPill(document.getElementById('statusPill'), !!d.active);
+  let left = 0;
+  if (d.expiresAt) {
+    const exp = d.expiresAt.toDate ? d.expiresAt.toDate() : new Date(d.expiresAt);
+    left = Math.ceil((exp.getTime() - Date.now()) / 86400000);
+  }
+  const live = !!d.active && left > 0;
+  setPill(document.getElementById('statusPill'), live);
+  const sp = document.getElementById('statusPill');
+  if (live) sp.textContent = 'مفعّل · فاضل ' + left + ' يوم';
+  else if (d.active && left <= 0) sp.textContent = 'انتهى';
   const f = d.features || {};
-  setPill(document.getElementById('fFire'), !!f.fireworks);
-  setPill(document.getElementById('fBox'), !!f.box);
-  setPill(document.getElementById('fClub'), !!f.club);
-  document.getElementById('hint').textContent = d.active
-    ? 'اشتراكك شغال. الميزات اللي مفعّلة بس هي اللي هتشتغل في التطبيق.'
-    : 'حسابك اتسجل، ومستني تفعيل المالك.';
+  setPill(document.getElementById('fFire'), live && !!f.fireworks);
+  setPill(document.getElementById('fBox'), live && !!f.box);
+  setPill(document.getElementById('fClub'), live && !!f.club);
+  document.getElementById('hint').textContent = live
+    ? 'اشتراكك شغال لحد ' + (d.expiresAt.toDate ? d.expiresAt.toDate().toLocaleDateString('ar-EG') : '') + '. لما ينتهي كل الأقسام هتتقفل لوحدها.'
+    : 'اشتراكك مقفول حاليًا. كلم المالك يفعلّه.';
 });
 </script>
 </body>

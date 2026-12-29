@@ -12,19 +12,24 @@
   h1 { font-size:26px; margin:0 0 4px; }
   .muted { color:var(--muted); font-size:13px; }
   .card { background:var(--card); border-radius:18px; padding:14px; margin-top:14px; }
-  button { border:0; border-radius:14px; padding:12px 16px; font-size:15px; font-weight:700; color:#fff; cursor:pointer; font-family:inherit; background:var(--blue); }
+  button { border:0; border-radius:14px; padding:11px 15px; font-size:14px; font-weight:700; color:#fff; cursor:pointer; font-family:inherit; background:var(--blue); }
   button.g { background:#fff; color:#222; }
   button.o { background:var(--orange); }
-  .user { border-bottom:1px solid #26365f; padding:12px 0; }
+  button.r { background:#8a2f2a; }
+  button.s { padding:8px 11px; font-size:13px; }
+  .user { border-bottom:1px solid #26365f; padding:14px 0; }
   .user:last-child { border-bottom:0; }
   .uhead { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
-  .flags { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .flags { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .flag { padding:8px 12px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; user-select:none; border:1px solid #35507f; background:#16233f; color:#c9d3e6; }
   .flag.on { background:rgba(46,204,113,.18); color:var(--green); border-color:rgba(46,204,113,.5); }
   .flag.off { background:rgba(231,76,60,.14); color:#ff9b8d; border-color:rgba(231,76,60,.4); }
   .stat { font-size:13px; padding:4px 10px; border-radius:999px; }
   .stat.on { background:rgba(46,204,113,.18); color:var(--green); }
   .stat.off { background:rgba(231,76,60,.18); color:#ff8b7c; }
+  .days { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  input[type=number] { width:80px; padding:10px; border-radius:12px; border:1px solid #35507f; background:#16233f; color:#fff; font-size:15px; font-family:inherit; text-align:center; }
+  .subline { margin-top:6px; font-size:14px; }
 </style>
 </head>
 <body>
@@ -47,8 +52,8 @@
       <div class="uhead">
         <div><strong>المشتركين</strong> <span class="muted" id="count"></span></div>
         <div>
-          <button id="reloadBtn">تحديث</button>
-          <button class="o" id="logoutBtn">خروج</button>
+          <button class="s" id="reloadBtn">تحديث</button>
+          <button class="s o" id="logoutBtn">خروج</button>
         </div>
       </div>
       <div id="list"></div>
@@ -61,7 +66,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import { getFirestore, collection, getDocs, doc, updateDoc }
+import { getFirestore, collection, getDocs, doc, updateDoc, Timestamp }
   from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 const app = initializeApp(window.MG_FIREBASE);
@@ -99,9 +104,22 @@ onAuthStateChanged(auth, (user) => {
 });
 
 function fmt(ts) {
-  if (!ts) return '';
+  if (!ts) return '—';
   const d = ts.toDate ? ts.toDate() : new Date(ts);
   return d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'});
+}
+
+function daysLeft(exp) {
+  if (!exp) return 0;
+  const d = exp.toDate ? exp.toDate() : new Date(exp);
+  return Math.ceil((d.getTime() - Date.now()) / 86400000);
+}
+
+function statusOf(u) {
+  if (!u.active) return { on:false, text:'مقفول' };
+  const left = daysLeft(u.expiresAt);
+  if (left <= 0) return { on:false, text:'انتهى الاشتراك' };
+  return { on:true, text:'شغال · فاضل ' + left + ' يوم' };
 }
 
 async function loadUsers() {
@@ -112,7 +130,7 @@ async function loadUsers() {
   document.getElementById('count').textContent = '(' + snap.size + ')';
   snap.forEach((s) => {
     const u = s.data();
-    const f = u.features || {};
+    const st = statusOf(u);
     const el = document.createElement('div');
     el.className = 'user';
     el.innerHTML = `
@@ -122,28 +140,52 @@ async function loadUsers() {
           <div class="muted">${escapeHtml(u.email || '')}</div>
           <div class="muted">سجل: ${fmt(u.createdAt)} · آخر دخول: ${fmt(u.lastLogin)}</div>
         </div>
-        <span class="stat ${u.active ? 'on' : 'off'}" data-role="stat">${u.active ? 'مشترك شغال' : 'موقوف'}</span>
+        <span class="stat ${st.on ? 'on' : 'off'}">${st.text}</span>
+      </div>
+      <div class="subline muted">ينتهي: ${fmt(u.expiresAt)}</div>
+      <div class="days">
+        <input type="number" min="1" value="30" data-role="daysInput">
+        <button class="s o" data-role="setDays">تفعيل بالأيام</button>
+        <button class="s" data-role="plus7">+7 يوم</button>
+        <button class="s" data-role="plus30">+30 يوم</button>
+        <button class="s r" data-role="kill">قفل</button>
       </div>
       <div class="flags">
-        <span class="flag ${u.active ? 'on' : 'off'}" data-k="active">الاشتراك ${u.active ? 'مفتوح' : 'مقفول'}</span>
-        <span class="flag ${f.fireworks ? 'on' : 'off'}" data-k="fireworks">الألعاب النارية</span>
-        <span class="flag ${f.box ? 'on' : 'off'}" data-k="box">فتح الصندوق</span>
-        <span class="flag ${f.club ? 'on' : 'off'}" data-k="club">نادي المعجبين</span>
+        <span class="flag ${u.features?.fireworks ? 'on' : 'off'}" data-k="fireworks">الألعاب النارية</span>
+        <span class="flag ${u.features?.box ? 'on' : 'off'}" data-k="box">فتح الصندوق</span>
+        <span class="flag ${u.features?.club ? 'on' : 'off'}" data-k="club">نادي المعجبين</span>
       </div>`;
+
+    const ref = doc(db, 'users', s.id);
+    const base = (u.expiresAt && daysLeft(u.expiresAt) > 0)
+      ? u.expiresAt.toDate().getTime()
+      : Date.now();
+
+    el.querySelector('[data-role="setDays"]').onclick = async () => {
+      const n = parseInt(el.querySelector('[data-role="daysInput"]').value, 10);
+      if (!n || n <= 0) return;
+      await updateDoc(ref, { active: true, expiresAt: Timestamp.fromMillis(Date.now() + n * 86400000) });
+      loadUsers();
+    };
+    el.querySelector('[data-role="plus7"]').onclick = async () => {
+      await updateDoc(ref, { active: true, expiresAt: Timestamp.fromMillis(base + 7 * 86400000) });
+      loadUsers();
+    };
+    el.querySelector('[data-role="plus30"]').onclick = async () => {
+      await updateDoc(ref, { active: true, expiresAt: Timestamp.fromMillis(base + 30 * 86400000) });
+      loadUsers();
+    };
+    el.querySelector('[data-role="kill"]').onclick = async () => {
+      await updateDoc(ref, { active: false });
+      loadUsers();
+    };
+
     el.querySelectorAll('.flag').forEach(btn => {
       btn.onclick = async () => {
         const k = btn.dataset.k;
         btn.classList.toggle('on'); btn.classList.toggle('off');
         const on = btn.classList.contains('on');
-        if (k === 'active') {
-          await updateDoc(doc(db, 'users', s.id), { active: on });
-          const st = el.querySelector('[data-role="stat"]');
-          st.textContent = on ? 'مشترك شغال' : 'موقوف';
-          st.className = 'stat ' + (on ? 'on' : 'off');
-          btn.textContent = 'الاشتراك ' + (on ? 'مفتوح' : 'مقفول');
-        } else {
-          await updateDoc(doc(db, 'users', s.id), { ['features.' + k]: on });
-        }
+        await updateDoc(ref, { ['features.' + k]: on });
       };
     });
     list.appendChild(el);
