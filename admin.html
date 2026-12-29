@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MG Bobo — لوحة المالك</title>
+<style>
+  :root { --card:#1b2a4f; --orange:#ff7a1a; --blue:#2f6fed; --green:#2ecc71; --red:#e74c3c; --muted:#a9b4c9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI", Tahoma, Arial, sans-serif; background:linear-gradient(#0a1730,#182a55); color:#fff; min-height:100vh; }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 14px 40px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .card { background:var(--card); border-radius:18px; padding:14px; margin-top:14px; }
+  button { border:0; border-radius:14px; padding:12px 16px; font-size:15px; font-weight:700; color:#fff; cursor:pointer; font-family:inherit; background:var(--blue); }
+  button.g { background:#fff; color:#222; }
+  button.o { background:var(--orange); }
+  .user { border-bottom:1px solid #26365f; padding:12px 0; }
+  .user:last-child { border-bottom:0; }
+  .uhead { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .flags { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .flag { padding:8px 12px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; user-select:none; border:1px solid #35507f; background:#16233f; color:#c9d3e6; }
+  .flag.on { background:rgba(46,204,113,.18); color:var(--green); border-color:rgba(46,204,113,.5); }
+  .flag.off { background:rgba(231,76,60,.14); color:#ff9b8d; border-color:rgba(231,76,60,.4); }
+  .stat { font-size:13px; padding:4px 10px; border-radius:999px; }
+  .stat.on { background:rgba(46,204,113,.18); color:var(--green); }
+  .stat.off { background:rgba(231,76,60,.18); color:#ff8b7c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🚀 MG Bobo — لوحة المالك</h1>
+  <div class="muted" id="who"></div>
+
+  <div class="card" id="loginCard" style="display:none">
+    <div style="margin-bottom:10px">الدخول بحساب المالك</div>
+    <button class="g" id="loginBtn">الدخول بحساب Google</button>
+  </div>
+
+  <div class="card" id="deniedCard" style="display:none">
+    <div>الحساب ده مش حساب المالك (بحسب الإعدادات).</div>
+    <button class="o" id="logoutBtn2">تسجيل الخروج</button>
+  </div>
+
+  <div id="panel" style="display:none">
+    <div class="card">
+      <div class="uhead">
+        <div><strong>المشتركين</strong> <span class="muted" id="count"></span></div>
+        <div>
+          <button id="reloadBtn">تحديث</button>
+          <button class="o" id="logoutBtn">خروج</button>
+        </div>
+      </div>
+      <div id="list"></div>
+    </div>
+  </div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getFirestore, collection, getDocs, doc, updateDoc }
+  from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+const app = initializeApp(window.MG_FIREBASE);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+document.getElementById('loginBtn').onclick = () => signInWithPopup(auth, provider).catch(e => alert(e.message));
+document.getElementById('logoutBtn').onclick = () => signOut(auth);
+document.getElementById('logoutBtn2').onclick = () => signOut(auth);
+document.getElementById('reloadBtn').onclick = loadUsers;
+
+onAuthStateChanged(auth, (user) => {
+  const loginCard = document.getElementById('loginCard');
+  const denied = document.getElementById('deniedCard');
+  const panel = document.getElementById('panel');
+  const who = document.getElementById('who');
+  if (!user) {
+    loginCard.style.display = 'block';
+    denied.style.display = 'none';
+    panel.style.display = 'none';
+    who.textContent = '';
+    return;
+  }
+  who.textContent = user.email;
+  loginCard.style.display = 'none';
+  if (user.email.toLowerCase() !== (window.MG_ADMIN_EMAIL || '').toLowerCase()) {
+    denied.style.display = 'block';
+    panel.style.display = 'none';
+    return;
+  }
+  denied.style.display = 'none';
+  panel.style.display = 'block';
+  loadUsers();
+});
+
+function fmt(ts) {
+  if (!ts) return '';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'});
+}
+
+async function loadUsers() {
+  const list = document.getElementById('list');
+  list.textContent = 'جاري التحميل...';
+  const snap = await getDocs(collection(db, 'users'));
+  list.innerHTML = '';
+  document.getElementById('count').textContent = '(' + snap.size + ')';
+  snap.forEach((s) => {
+    const u = s.data();
+    const f = u.features || {};
+    const el = document.createElement('div');
+    el.className = 'user';
+    el.innerHTML = `
+      <div class="uhead">
+        <div>
+          <strong>${escapeHtml(u.name || 'بدون اسم')}</strong>
+          <div class="muted">${escapeHtml(u.email || '')}</div>
+          <div class="muted">سجل: ${fmt(u.createdAt)} · آخر دخول: ${fmt(u.lastLogin)}</div>
+        </div>
+        <span class="stat ${u.active ? 'on' : 'off'}" data-role="stat">${u.active ? 'مشترك شغال' : 'موقوف'}</span>
+      </div>
+      <div class="flags">
+        <span class="flag ${u.active ? 'on' : 'off'}" data-k="active">الاشتراك ${u.active ? 'مفتوح' : 'مقفول'}</span>
+        <span class="flag ${f.fireworks ? 'on' : 'off'}" data-k="fireworks">الألعاب النارية</span>
+        <span class="flag ${f.box ? 'on' : 'off'}" data-k="box">فتح الصندوق</span>
+        <span class="flag ${f.club ? 'on' : 'off'}" data-k="club">نادي المعجبين</span>
+      </div>`;
+    el.querySelectorAll('.flag').forEach(btn => {
+      btn.onclick = async () => {
+        const k = btn.dataset.k;
+        btn.classList.toggle('on'); btn.classList.toggle('off');
+        const on = btn.classList.contains('on');
+        if (k === 'active') {
+          await updateDoc(doc(db, 'users', s.id), { active: on });
+          const st = el.querySelector('[data-role="stat"]');
+          st.textContent = on ? 'مشترك شغال' : 'موقوف';
+          st.className = 'stat ' + (on ? 'on' : 'off');
+          btn.textContent = 'الاشتراك ' + (on ? 'مفتوح' : 'مقفول');
+        } else {
+          await updateDoc(doc(db, 'users', s.id), { ['features.' + k]: on });
+        }
+      };
+    });
+    list.appendChild(el);
+  });
+}
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>
